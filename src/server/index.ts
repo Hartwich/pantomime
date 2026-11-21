@@ -1,7 +1,7 @@
-import { createBaseRoundState, transitionRoundState, roundPhaseDurations, type ServerGame, type ServerGameContext } from "@open-party-lab/game-core";
+import { createBaseRoundState, transitionRoundState, roundPhaseDurations, type ServerGame, type ServerGameContext, type SupportedLanguage } from "@open-party-lab/game-core";
 import { pantomimeManifest } from "../manifest.js";
 import type { PantomimeInput, PantomimeState, PantomimeTeamId } from "../protocol.js";
-import { terms } from "../terms.js";
+import { terms, translatedTerms } from "../terms.js";
 
 const inputLockMs = 2000;
 
@@ -18,12 +18,18 @@ function mayGuess(state: PantomimeState, id: string | undefined): boolean {
   return Boolean(player && id !== state.actorPlayerId && (state.mode === "solo" || player.teamId === state.actorTeamId));
 }
 function draw(state: PantomimeState, context: ServerGameContext): PantomimeState {
-  const pool = terms.filter((term) => state.category === "all" || term.category === state.category);
+  const language = context.language;
+  const pool = terms.filter((term) => (state.category === "all" || term.category === state.category) &&
+    (language === "de" || language === "en" || Boolean(translatedTerms[term.id]?.[language])));
   let used = state.usedTermIds ?? [];
   let available = pool.filter((term) => !used.includes(term.id));
   if (!available.length) { used = []; available = [...pool]; }
   const term = available[Math.floor(Math.random() * available.length)]!;
-  return { ...state, wordToken: state.wordToken + 1, secretTerm: term[context.language], usedTermIds: [...used, term.id] };
+  return { ...state, wordToken: state.wordToken + 1, secretTerm: localizedTerm(term, language), usedTermIds: [...used, term.id] };
+}
+function localizedTerm(term: (typeof terms)[number], language: SupportedLanguage): string {
+  if (language === "de" || language === "en") return term[language];
+  return translatedTerms[term.id]?.[language] ?? term.en;
 }
 function recalculate(state: PantomimeState): PantomimeState {
   const gameScores = { ...state.turnBaseScores };

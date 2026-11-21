@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { serverGame as game } from "./dist/server/index.js";
 import { controllerGame } from "./dist/controller/index.js";
-import { terms } from "./dist/terms.js";
+import { terms, translatedTerms } from "./dist/terms.js";
 import { pantomimeManifest } from "./dist/manifest.js";
 const players=["a","b","c","d"].map(id=>({id,name:id.toUpperCase(),connected:true}));
 const context={now:1000,language:"de",players,roundNumber:1,roomSettings:{},previousRound:null};
@@ -16,6 +16,17 @@ assert.deepEqual(game.buildScore(state,context),[]);
 const send=(s,type,playerId=s.actorPlayerId,extra={},now=s.inputLockedUntil??2000,ctx=context)=>game.handleInput(s,{
  type,playerId,roundId:s.roundId,turnNumber:s.turnNumber,wordToken:s.wordToken,sentAt:now,...extra
 },{...ctx,now});
+for (const language of ["es", "fr", "pt-BR"]) {
+  for (const category of ["standard", "adult", "all"]) {
+    const deck = terms.filter((term) => (category === "all" || term.category === category) && translatedTerms[term.id]?.[language]);
+    assert.ok(deck.length >= 10);
+    assert.ok(deck.every((term) => translatedTerms[term.id][language].trim().split(/\s+/).length <= 2));
+    const ctx = { ...context, language, roomSettings: { pantomimeWordCategory: category } };
+    const ready = game.startRound(game.createInitialState(ctx), ctx);
+    const revealed = send(ready, "pantomime:reveal", ready.actorPlayerId, {}, 2000, ctx);
+    assert.ok(deck.some((term) => translatedTerms[term.id][language] === revealed.secretTerm));
+  }
+}
 assert.equal(state.stage,"ready");assert.equal(state.finishAt,null);assert.equal(state.secretTerm,undefined);
 assert.equal(game.tick(state,999999,{...context,now:999999}),state);
 assert.equal(send(state,"pantomime:reveal","b"),state);

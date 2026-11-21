@@ -1,8 +1,8 @@
-import type { ControllerLayoutKey } from "@open-party-lab/game-core";
+import type { ControllerLayoutKey, SupportedLanguage } from "@open-party-lab/game-core";
 import { pantomimeManifest } from "../manifest.js";
 import type { PantomimeState } from "../protocol.js";
 interface ControllerContext {
-  state: { getServerTime?: () => number; preferredLanguage?: "de" | "en"; room?: { language?: "de" | "en" } | null;
+  state: { getServerTime?: () => number; preferredLanguage?: SupportedLanguage; room?: { language?: SupportedLanguage } | null;
     player?: { id: string } | null; game?: { phase?: string; state?: unknown } | null };
   onInput(input: unknown): void;
 }
@@ -11,7 +11,8 @@ export const controllerGame = {
   buildLayout({ state, onInput }: ControllerContext) {
     const game = (state.game?.state ?? {}) as Partial<PantomimeState>;
     const language = state.room?.language ?? state.preferredLanguage ?? "de";
-    const en = language === "en", id = state.player?.id ?? "";
+    const id = state.player?.id ?? "";
+    const say = (de: string, en: string, es: string, fr: string, ptBR: string) => ({ de, en, es, fr, "pt-BR": ptBR })[language];
     const actor = Boolean(id && id === game.actorPlayerId);
     const own = game.players?.find((p) => p.id === id);
     const eligible = Boolean(own && !actor && (game.mode !== "team" || own.teamId === game.actorTeamId));
@@ -26,42 +27,42 @@ export const controllerGame = {
     };
     const teamLabel = game.actorTeamId === "team1" ? "Team 1" : "Team 2";
     return {
-      kind: "social_party" as const, title: en ? "Charades" : "Pantomime", language,
+      kind: "social_party" as const, title: say("Pantomime", "Charades", "Mímica", "Mimes", "Mímica"), language,
       stage: "waiting" as const, taskKind: "pick" as const,
-      statusLabel: !playing ? (en ? "Get ready" : "Gleich geht’s los")
-        : reviewing ? actor ? (en ? "Check the guesses" : "Treffer prüfen") : (en ? "Turn results" : "Zug-Auswertung")
-        : game.stage === "ready" ? actor ? (en ? "Reveal to start" : "Aufdecken & starten") : (en ? `${game.actorName ?? "…"} is next` : `${game.actorName ?? "…"} ist dran`)
-        : actor ? (en ? "Act this out!" : "Stelle diesen Begriff dar!")
-        : eligible ? (en ? "Guess out loud!" : "Rate laut mit!") : (en ? "Watch this turn" : "Schau diesem Zug zu"),
+      statusLabel: !playing ? say("Gleich geht’s los", "Get ready", "Prepárense", "À vous de jouer", "Prepare-se")
+        : reviewing ? actor ? say("Treffer prüfen", "Check the guesses", "Revisa los aciertos", "Vérifiez les réponses", "Confira os acertos") : say("Zug-Auswertung", "Turn results", "Resultados del turno", "Résultats du tour", "Resultado do turno")
+        : game.stage === "ready" ? actor ? say("Aufdecken & starten", "Reveal to start", "Revela para empezar", "Révélez pour commencer", "Revele para começar") : say(`${game.actorName ?? "…"} ist dran`, `${game.actorName ?? "…"} is next`, `Sigue ${game.actorName ?? "…"}`, `À ${game.actorName ?? "…"}`, `É a vez de ${game.actorName ?? "…"}`)
+        : actor ? say("Stelle diesen Begriff dar!", "Act this out!", "¡Representa la palabra!", "Mimez le mot !", "Encene a palavra!")
+        : eligible ? say("Rate laut mit!", "Guess out loud!", "¡Adivina en voz alta!", "Devinez à voix haute !", "Adivinhe em voz alta!") : say("Schau diesem Zug zu", "Watch this turn", "Observa este turno", "Regardez ce tour", "Acompanhe este turno"),
       helperText: reviewing ? actor
-        ? (en ? "Remove incorrect claims or assign words to the right person. Continue when you are done." : "Nimm falsche Treffer zurück oder ordne Begriffe richtig zu. Erst mit Weiter geht es zur nächsten Person.")
-        : (en ? `${game.actorName ?? "…"} checks the claims and controls the handover.` : `${game.actorName ?? "…"} prüft die Treffer und gibt danach weiter.`)
+        ? say("Nimm falsche Treffer zurück oder ordne Begriffe richtig zu. Erst mit Weiter geht es zur nächsten Person.", "Remove incorrect claims or assign words to the right person. Continue when you are done.", "Retira los aciertos incorrectos o asígnalos a la persona correcta. Continúa cuando termines.", "Retirez les mauvaises réponses ou attribuez-les à la bonne personne. Continuez une fois terminé.", "Desfaça os acertos incorretos ou atribua-os à pessoa certa. Continue quando terminar.")
+        : say(`${game.actorName ?? "…"} prüft die Treffer und gibt danach weiter.`, `${game.actorName ?? "…"} checks the claims and controls the handover.`, `${game.actorName ?? "…"} revisa los aciertos y controla el cambio de turno.`, `${game.actorName ?? "…"} vérifie les réponses et lance le passage de tour.`, `${game.actorName ?? "…"} confere os acertos e controla a troca de turno.`)
         : game.stage === "ready" ? actor
-          ? (en ? `Your ${(game.durationMs ?? 60000) / 1000} seconds start only when you reveal the first word.` : `Deine ${(game.durationMs ?? 60000) / 1000} Sekunden starten erst beim Aufdecken des ersten Begriffs.`)
-          : (en ? "The clock has not started yet." : "Die Zeit läuft noch nicht.")
-        : actor ? (en ? `Gestures only. Skips left: ${(game.skipLimit ?? 3) - (game.skipsUsed ?? 0)}.` : `Nur Gesten. Noch ${(game.skipLimit ?? 3) - (game.skipsUsed ?? 0)}× Weiter in diesem Zug.`)
-        : eligible ? (en ? "Tap Guessed only after saying the correct word. The next word appears immediately." : "Erst richtig laut raten, dann Erraten drücken. Danach kommt sofort der nächste Begriff.")
-        : game.mode === "team" && own ? (en ? `${teamLabel} is guessing. Your team is watching.` : `${teamLabel} rät. Dein Team schaut zu.`)
-        : (en ? "You can join from the next turn." : "Du spielst ab dem nächsten Zug mit."),
-      secret: actor && acting && game.secretTerm ? { label: en ? "Your word" : "Dein Begriff", term: game.secretTerm, initiallyVisible: true } : undefined,
-      feedback: guessFeedback ? { label: en ? "Guessed!" : "Erraten!", term: guessFeedback } : undefined,
+          ? say(`Deine ${(game.durationMs ?? 60000) / 1000} Sekunden starten erst beim Aufdecken des ersten Begriffs.`, `Your ${(game.durationMs ?? 60000) / 1000} seconds start only when you reveal the first word.`, `Tus ${(game.durationMs ?? 60000) / 1000} segundos empiezan al revelar la primera palabra.`, `Vos ${(game.durationMs ?? 60000) / 1000} secondes commencent lorsque vous révélez le premier mot.`, `Seus ${(game.durationMs ?? 60000) / 1000} segundos começam quando você revelar a primeira palavra.`)
+          : say("Die Zeit läuft noch nicht.", "The clock has not started yet.", "El reloj aún no ha empezado.", "Le chrono n’a pas encore démarré.", "O cronômetro ainda não começou.")
+        : actor ? say(`Nur Gesten. Noch ${(game.skipLimit ?? 3) - (game.skipsUsed ?? 0)}× Weiter in diesem Zug.`, `Gestures only. Skips left: ${(game.skipLimit ?? 3) - (game.skipsUsed ?? 0)}.`, `Solo gestos. Saltos disponibles: ${(game.skipLimit ?? 3) - (game.skipsUsed ?? 0)}.`, `Gestes uniquement. Passes restantes : ${(game.skipLimit ?? 3) - (game.skipsUsed ?? 0)}.`, `Só gestos. Pulos restantes: ${(game.skipLimit ?? 3) - (game.skipsUsed ?? 0)}.`)
+        : eligible ? say("Erst richtig laut raten, dann Erraten drücken. Danach kommt sofort der nächste Begriff.", "Tap Guessed only after saying the correct word. The next word appears immediately.", "Di la palabra correcta antes de pulsar ¡Adivinada! La siguiente aparece enseguida.", "Dites le bon mot avant d’appuyer sur Trouvé. Le suivant apparaît aussitôt.", "Fale a palavra certa antes de tocar em Acertei! A próxima aparece na hora.")
+        : game.mode === "team" && own ? say(`${teamLabel} rät. Dein Team schaut zu.`, `${teamLabel} is guessing. Your team is watching.`, `${teamLabel} está adivinando. Tu equipo observa.`, `${teamLabel} devine. Votre équipe regarde.`, `${teamLabel} está adivinhando. Seu time está assistindo.`)
+        : say("Du spielst ab dem nächsten Zug mit.", "You can join from the next turn.", "Te unes en el próximo turno.", "Vous pourrez participer au prochain tour.", "Você pode entrar no próximo turno."),
+      secret: actor && acting && game.secretTerm ? { label: say("Dein Begriff", "Your word", "Tu palabra", "Votre mot", "Sua palavra"), term: game.secretTerm, initiallyVisible: true } : undefined,
+      feedback: guessFeedback ? { label: say("Erraten!", "Guessed!", "¡Adivinada!", "Trouvé !", "Acertei!"), term: guessFeedback } : undefined,
       score: game.mode === "team" && own ? game.teamScores?.[own.teamId] ?? 0 : game.gameScores?.[id] ?? 0,
       deadline: acting ? game.finishAt ?? undefined : undefined,
       getServerTime: state.getServerTime,
       resetKey: `${game.roundId}:${game.turnNumber}:${game.stage}:${game.wordToken}`,
       hasSubmitted: false, disabled: !playing, choices: [],
       actions: !playing ? [] : actor && game.stage === "ready"
-        ? [{ id: "reveal", label: en ? "Reveal first word & start" : "Ersten Begriff aufdecken & starten", onPress: () => send({ type: "pantomime:reveal" }) }]
-        : actor && acting ? [{ id: "skip", label: en ? `Next · ${(game.skipLimit ?? 0) - (game.skipsUsed ?? 0)} skips left` : `Weiter · noch ${(game.skipLimit ?? 0) - (game.skipsUsed ?? 0)}×`,
+        ? [{ id: "reveal", label: say("Ersten Begriff aufdecken & starten", "Reveal first word & start", "Revela la primera palabra y empieza", "Révélez le premier mot et commencez", "Revele a primeira palavra e comece"), onPress: () => send({ type: "pantomime:reveal" }) }]
+        : actor && acting ? [{ id: "skip", label: say(`Weiter · noch ${(game.skipLimit ?? 0) - (game.skipsUsed ?? 0)}×`, `Next · ${(game.skipLimit ?? 0) - (game.skipsUsed ?? 0)} skips left`, `Saltar · quedan ${(game.skipLimit ?? 0) - (game.skipsUsed ?? 0)}`, `Passer · ${(game.skipLimit ?? 0) - (game.skipsUsed ?? 0)} restantes`, `Pular · restam ${(game.skipLimit ?? 0) - (game.skipsUsed ?? 0)}`),
           disabled: locked || (game.skipsUsed ?? 0) >= (game.skipLimit ?? 0), onPress: () => send({ type: "pantomime:skip" }) }]
-        : eligible && acting ? [{ id: "claim", label: en ? "Guessed!" : "Erraten!", disabled: locked, onPress: () => send({ type: "pantomime:claim" }) }]
-        : actor && reviewing ? [{ id: "continue", label: en ? "Confirm & next actor →" : "Bestätigen & nächste Person →", onPress: () => send({ type: "pantomime:continue" }) }] : [],
+        : eligible && acting ? [{ id: "claim", label: say("Erraten!", "Guessed!", "¡Adivinada!", "Trouvé !", "Acertei!"), disabled: locked, onPress: () => send({ type: "pantomime:claim" }) }]
+        : actor && reviewing ? [{ id: "continue", label: say("Bestätigen & nächste Person →", "Confirm & next actor →", "Confirmar y pasar a la siguiente persona →", "Confirmer et passer à la prochaine personne →", "Confirmar e passar para a próxima pessoa →"), onPress: () => send({ type: "pantomime:continue" }) }] : [],
       review: reviewing ? {
-        title: en ? "Words & claims" : "Begriffe & Treffer", editable: actor,
-        unassignedLabel: en ? "No point" : "Kein Punkt",
+        title: say("Begriffe & Treffer", "Words & claims", "Palabras y aciertos", "Mots et réponses", "Palavras e acertos"), editable: actor,
+        unassignedLabel: say("Kein Punkt", "No point", "Sin punto", "Aucun point", "Sem ponto"),
         entries: (game.entries ?? []).map((entry) => ({ id: entry.id, label: entry.term, selectedId: entry.guesserPlayerId ?? "",
-          note: entry.status === "skipped" ? (en ? "Skipped / removed" : "Übersprungen / zurückgenommen")
-            : entry.status === "timeout" ? (en ? "Time expired" : "Zeit abgelaufen") : undefined })),
+          note: entry.status === "skipped" ? say("Übersprungen / zurückgenommen", "Skipped / removed", "Saltada / retirada", "Passé / retiré", "Pulada / removida")
+            : entry.status === "timeout" ? say("Zeit abgelaufen", "Time expired", "Tiempo agotado", "Temps écoulé", "Tempo esgotado") : undefined })),
         options: (game.players ?? []).filter((p) => p.id !== game.actorPlayerId && (game.mode !== "team" || p.teamId === game.actorTeamId))
           .map((p) => ({ id: p.id, label: p.name })),
         onAssign: (entryId: string, guesserPlayerId: string) => send({ type: "pantomime:assign", entryId, guesserPlayerId: guesserPlayerId || null })

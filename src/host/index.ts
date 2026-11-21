@@ -2,7 +2,8 @@ import Phaser from "phaser";
 import { pantomimeManifest } from "../manifest.js";
 import type { PantomimeState } from "../protocol.js";
 import { bindPlatformTheme, tokens } from "./platformTheme.js";
-interface HostState { game?: { phase?: string; state?: unknown } | null; room?: { language?: "de" | "en" } | null; }
+import type { SupportedLanguage } from "@open-party-lab/game-core";
+interface HostState { game?: { phase?: string; state?: unknown } | null; room?: { language?: SupportedLanguage } | null; }
 interface HostClient { subscribe(callback: (state: HostState) => void): () => void; getServerTime?(): number; }
 
 export class PantomimeHostScene extends Phaser.Scene {
@@ -27,7 +28,8 @@ export class PantomimeHostScene extends Phaser.Scene {
     const scroll = this.root.querySelector(".pm-words")?.scrollTop ?? 0;
     this.root.replaceChildren(); this.timer = undefined;
     const state = (this.latest.game?.state ?? {}) as Partial<PantomimeState>;
-    const en = this.latest.room?.language === "en";
+    const language = this.latest.room?.language ?? "de";
+    const say = (de: string, en: string, es: string, fr: string, ptBR: string) => ({ de, en, es, fr, "pt-BR": ptBR })[language];
     const theme = tokens();
     const style = document.createElement("style");
     style.textContent = `
@@ -42,28 +44,28 @@ export class PantomimeHostScene extends Phaser.Scene {
     };
     const header = add(this.root, "header", "", "pm-header");
     const title = add(header, "div", "");
-    add(title, "div", `${en ? "Charades" : "Pantomime"} · ${state.mode === "team" ? "Teams" : (en ? "Free-for-all" : "Jeder gegen jeden")} · ${en ? "Turn" : "Zug"} ${state.turnNumber ?? 1}`, "pm-kicker");
-    add(title, "h1", !state.actorPlayerId ? (en ? "Charades starts shortly" : "Pantomime startet gleich") : state.stage === "review" ? (en ? `${state.actorName ?? "…"} checks the guesses` : `${state.actorName ?? "…"} prüft die Treffer`)
-      : state.stage === "acting" ? (en ? `${state.actorName ?? "…"} is acting` : `${state.actorName ?? "…"} stellt dar`)
-      : (en ? `${state.actorName ?? "…"} is next` : `${state.actorName ?? "…"} ist dran`));
+    add(title, "div", `${say("Pantomime", "Charades", "Mímica", "Mimes", "Mímica")} · ${say("Teams", "Teams", "Equipos", "Équipes", "Equipes")} · ${say("Zug", "Turn", "Turno", "Tour", "Turno")} ${state.turnNumber ?? 1}`, "pm-kicker");
+    add(title, "h1", !state.actorPlayerId ? say("Pantomime startet gleich", "Charades starts shortly", "La mímica empieza pronto", "Les mimes commencent bientôt", "A mímica começa em breve") : state.stage === "review" ? say(`${state.actorName ?? "…"} prüft die Treffer`, `${state.actorName ?? "…"} checks the guesses`, `${state.actorName ?? "…"} revisa los aciertos`, `${state.actorName ?? "…"} vérifie les réponses`, `${state.actorName ?? "…"} confere os acertos`)
+      : state.stage === "acting" ? say(`${state.actorName ?? "…"} stellt dar`, `${state.actorName ?? "…"} is acting`, `${state.actorName ?? "…"} está actuando`, `${state.actorName ?? "…"} mime`, `${state.actorName ?? "…"} está encenando`)
+      : say(`${state.actorName ?? "…"} ist dran`, `${state.actorName ?? "…"} is next`, `Sigue ${state.actorName ?? "…"}`, `À ${state.actorName ?? "…"}`, `É a vez de ${state.actorName ?? "…"}`));
     this.timer = add(header, "div", "", "pm-timer");
     const body = add(this.root, "div", "", "pm-body");
     const words = add(body, "section", "");
-    add(words, "h2", en ? "Words & guessers" : "Begriffe & Ratende");
+    add(words, "h2", say("Begriffe & Ratende", "Words & guessers", "Palabras y adivinadores", "Mots et personnes qui devinent", "Palavras e quem adivinha"));
     const list = add(words, "div", "", "pm-words");
     if (!state.entries?.length) add(list, "p", state.stage === "ready"
-      ? (en ? "The actor reveals their first word on the phone to start the clock." : "Der Darsteller deckt auf dem Handy den ersten Begriff auf. Erst dann läuft die Zeit.")
-      : (en ? "Guess out loud. Tap Guessed on your phone when you get it right." : "Ratet laut. Wer richtig liegt, drückt Erraten auf dem Handy."), "pm-empty");
+      ? say("Der Darsteller deckt auf dem Handy den ersten Begriff auf. Erst dann läuft die Zeit.", "The actor reveals their first word on the phone to start the clock.", "Quien actúa revela la primera palabra en su celular para iniciar el reloj.", "La personne qui mime révèle le premier mot sur son téléphone pour lancer le chrono.", "Quem atua revela a primeira palavra no celular para iniciar o cronômetro.")
+      : say("Ratet laut. Wer richtig liegt, drückt Erraten auf dem Handy.", "Guess out loud. Tap Guessed on your phone when you get it right.", "Adivinen en voz alta. Pulsen ¡Adivinada! en el celular al acertar.", "Devinez à voix haute. Appuyez sur Trouvé sur votre téléphone si vous avez bon.", "Adivinhem em voz alta. Toquem em Acertei! no celular quando acertarem."), "pm-empty");
     for (const entry of state.entries ?? []) {
       const row = add(list, "div", "", "pm-row");
       add(row, "strong", entry.term);
       const guesser = state.players?.find((p) => p.id === entry.guesserPlayerId);
       add(row, "span", guesser ? `${guesser.name}${state.mode === "team" ? ` · ${guesser.teamId === "team1" ? "Team 1" : "Team 2"}` : ""}`
-        : entry.status === "timeout" ? (en ? "Unfinished" : "Offen bei Zeitablauf") : (en ? "No point / skipped" : "Kein Punkt / übersprungen"));
+        : entry.status === "timeout" ? say("Offen bei Zeitablauf", "Unfinished", "Pendiente al acabarse el tiempo", "Non résolu à la fin du chrono", "Não resolvida quando o tempo acabou") : say("Kein Punkt / übersprungen", "No point / skipped", "Sin punto / saltada", "Aucun point / passé", "Sem ponto / pulada"));
     }
     list.scrollTop = state.stage === "review" ? scroll : list.scrollHeight;
     const scores = add(body, "section", "");
-    add(scores, "h2", en ? "Standings" : "Punktestand");
+    add(scores, "h2", say("Punktestand", "Standings", "Marcador", "Scores", "Placar"));
     const standings = add(scores, "div", "", "pm-scores");
     if (state.mode === "team") {
       for (const team of ["team1", "team2"] as const) {
@@ -74,9 +76,9 @@ export class PantomimeHostScene extends Phaser.Scene {
       const line = add(standings, "p", ""); add(line, "span", player.name); add(line, "strong", String(state.gameScores?.[player.id] ?? 0));
     }
     add(this.root, "footer", state.stage === "review"
-      ? (en ? "Claims may be corrected. The next actor starts only after the current actor confirms." : "Treffer können korrigiert werden. Erst nach Bestätigung des Darstellers ist die nächste Person dran.")
-      : state.stage === "ready" ? (en ? "Waiting for the first reveal · no time is being used." : "Warten auf das erste Aufdecken · die Zeit läuft noch nicht.")
-      : `${en ? "Gestures only · skips remaining" : "Nur Gesten · Weiter übrig"}: ${(state.skipLimit ?? 3) - (state.skipsUsed ?? 0)}${state.mode === "team" ? ` · ${state.actorTeamId === "team1" ? "Team 1" : "Team 2"} ${en ? "is guessing" : "rät"}` : ""}`, "pm-footer");
+      ? say("Treffer können korrigiert werden. Erst nach Bestätigung des Darstellers ist die nächste Person dran.", "Claims may be corrected. The next actor starts only after the current actor confirms.", "Se pueden corregir los aciertos. La siguiente persona empieza cuando quien actúa confirma.", "Les réponses peuvent être corrigées. Le prochain tour commence après confirmation.", "Os acertos podem ser corrigidos. A próxima pessoa começa após a confirmação de quem atua.")
+      : state.stage === "ready" ? say("Warten auf das erste Aufdecken · die Zeit läuft noch nicht.", "Waiting for the first reveal · no time is being used.", "Esperando la primera revelación · el reloj aún no corre.", "En attente de la première révélation · le chrono est arrêté.", "Aguardando a primeira revelação · o cronômetro ainda não está rodando.")
+      : `${say("Nur Gesten · Weiter übrig", "Gestures only · skips remaining", "Solo gestos · saltos restantes", "Gestes uniquement · passes restantes", "Só gestos · pulos restantes")}: ${(state.skipLimit ?? 3) - (state.skipsUsed ?? 0)}${state.mode === "team" ? ` · ${state.actorTeamId === "team1" ? "Team 1" : "Team 2"} ${say("rät", "is guessing", "está adivinando", "devine", "está adivinhando")}` : ""}`, "pm-footer");
     this.update();
   }
   update(): void {
