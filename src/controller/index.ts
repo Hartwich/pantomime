@@ -49,7 +49,7 @@ export const controllerGame = {
       score: game.mode === "team" && own ? game.teamScores?.[own.teamId] ?? 0 : game.gameScores?.[id] ?? 0,
       deadline: acting ? game.finishAt ?? undefined : undefined,
       getServerTime: state.getServerTime,
-      resetKey: `${game.roundId}:${game.turnNumber}:${game.stage}:${game.wordToken}`,
+      resetKey: `${game.roundId}:${game.turnNumber}:${game.stage}`,
       hasSubmitted: false, disabled: !playing, choices: [],
       actions: !playing ? [] : actor && game.stage === "ready"
         ? [{ id: "reveal", label: say("Ersten Begriff aufdecken & starten", "Reveal first word & start", "Revela la primera palabra y empieza", "Révélez le premier mot et commencez", "Revele a primeira palavra e comece"), onPress: () => send({ type: "pantomime:reveal" }) }]

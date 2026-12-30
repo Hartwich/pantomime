@@ -3,7 +3,7 @@ import { pantomimeManifest } from "../manifest.js";
 import type { PantomimeState } from "../protocol.js";
 import { bindPlatformTheme, tokens } from "./platformTheme.js";
 import type { SupportedLanguage } from "@open-party-lab/game-core";
-interface HostState { game?: { phase?: string; state?: unknown } | null; room?: { language?: SupportedLanguage } | null; }
+interface HostState { game?: { phase?: string; state?: unknown } | null; room?: { language?: SupportedLanguage; pausedBy?: unknown } | null; }
 interface HostClient { subscribe(callback: (state: HostState) => void): () => void; getServerTime?(): number; }
 
 export class PantomimeHostScene extends Phaser.Scene {
@@ -12,6 +12,7 @@ export class PantomimeHostScene extends Phaser.Scene {
   private root?: HTMLDivElement;
   private timer?: HTMLElement;
   private client?: HostClient;
+  private lastRenderKey = "";
   constructor() { super(pantomimeManifest.hostView); }
   create(): void {
     bindPlatformTheme(this.registry);
@@ -21,16 +22,40 @@ export class PantomimeHostScene extends Phaser.Scene {
     parent?.append(this.root);
     this.client = this.registry.get("hostClient") as HostClient;
     this.unsubscribe = this.client.subscribe((state) => { this.latest = state; this.render(); });
-    this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => { this.unsubscribe?.(); this.root?.remove(); this.root = undefined; this.timer = undefined; });
+    this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => { this.unsubscribe?.(); this.root?.remove(); this.root = undefined; this.timer = undefined; this.lastRenderKey = ""; });
   }
   private render(): void {
     if (!this.root) return;
-    const scroll = this.root.querySelector(".pm-words")?.scrollTop ?? 0;
-    this.root.replaceChildren(); this.timer = undefined;
     const state = (this.latest.game?.state ?? {}) as Partial<PantomimeState>;
     const language = this.latest.room?.language ?? "de";
-    const say = (de: string, en: string, es: string, fr: string, ptBR: string) => ({ de, en, es, fr, "pt-BR": ptBR })[language];
     const theme = tokens();
+    const renderKey = [
+      language,
+      theme.color.surface,
+      theme.color.text,
+      theme.color.textSoft,
+      theme.color.line,
+      state.turnNumber ?? 1,
+      state.actorPlayerId ?? "",
+      state.actorName ?? "",
+      state.actorTeamId ?? "",
+      state.stage ?? "",
+      state.mode ?? "",
+      state.skipLimit ?? 3,
+      state.skipsUsed ?? 0,
+      state.teamScores?.team1 ?? 0,
+      state.teamScores?.team2 ?? 0,
+      (state.entries ?? []).map((e) => `${e.id}:${e.term}:${e.status}:${e.guesserPlayerId ?? ""}`).join("|"),
+      (state.players ?? []).map((p) => `${p.id}:${p.name}:${p.teamId}:${state.gameScores?.[p.id] ?? 0}`).join("|")
+    ].join("\n");
+    if (renderKey === this.lastRenderKey) {
+      this.update();
+      return;
+    }
+    this.lastRenderKey = renderKey;
+    const scroll = this.root.querySelector(".pm-words")?.scrollTop ?? 0;
+    this.root.replaceChildren(); this.timer = undefined;
+    const say = (de: string, en: string, es: string, fr: string, ptBR: string) => ({ de, en, es, fr, "pt-BR": ptBR })[language];
     const style = document.createElement("style");
     style.textContent = `
       .pantomime-host{position:absolute;inset:0;z-index:5;box-sizing:border-box;display:grid;grid-template-rows:auto minmax(0,1fr) auto;gap:22px;padding:clamp(20px,4vw,56px);background:${theme.color.surface};color:${theme.color.text};font-family:system-ui,sans-serif}
@@ -44,7 +69,8 @@ export class PantomimeHostScene extends Phaser.Scene {
     };
     const header = add(this.root, "header", "", "pm-header");
     const title = add(header, "div", "");
-    add(title, "div", `${say("Pantomime", "Charades", "Mímica", "Mimes", "Mímica")} · ${say("Teams", "Teams", "Equipos", "Équipes", "Equipes")} · ${say("Zug", "Turn", "Turno", "Tour", "Turno")} ${state.turnNumber ?? 1}`, "pm-kicker");
+    const modeLabel = state.mode === "team" ? say("Teams", "Teams", "Equipos", "Équipes", "Equipes") : say("Solo", "Solo", "Individual", "Solo", "Solo");
+    add(title, "div", `${say("Pantomime", "Charades", "Mímica", "Mimes", "Mímica")} · ${modeLabel} · ${say("Zug", "Turn", "Turno", "Tour", "Turno")} ${state.turnNumber ?? 1}`, "pm-kicker");
     add(title, "h1", !state.actorPlayerId ? say("Pantomime startet gleich", "Charades starts shortly", "La mímica empieza pronto", "Les mimes commencent bientôt", "A mímica começa em breve") : state.stage === "review" ? say(`${state.actorName ?? "…"} prüft die Treffer`, `${state.actorName ?? "…"} checks the guesses`, `${state.actorName ?? "…"} revisa los aciertos`, `${state.actorName ?? "…"} vérifie les réponses`, `${state.actorName ?? "…"} confere os acertos`)
       : state.stage === "acting" ? say(`${state.actorName ?? "…"} stellt dar`, `${state.actorName ?? "…"} is acting`, `${state.actorName ?? "…"} está actuando`, `${state.actorName ?? "…"} mime`, `${state.actorName ?? "…"} está encenando`)
       : say(`${state.actorName ?? "…"} ist dran`, `${state.actorName ?? "…"} is next`, `Sigue ${state.actorName ?? "…"}`, `À ${state.actorName ?? "…"}`, `É a vez de ${state.actorName ?? "…"}`));
@@ -83,6 +109,7 @@ export class PantomimeHostScene extends Phaser.Scene {
   }
   update(): void {
     if (!this.timer) return;
+    if (this.latest.room?.pausedBy && this.timer.textContent !== "") return;
     const state = (this.latest.game?.state ?? {}) as Partial<PantomimeState>;
     const now = this.client?.getServerTime?.() ?? Date.now();
     const seconds = state.stage === "acting" ? Math.max(0, Math.ceil(((state.finishAt ?? now) - now) / 1000)) : 0;

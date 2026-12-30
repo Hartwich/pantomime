@@ -22,6 +22,7 @@ export const pantomimeManifest = {
   hostView: "PantomimeHostScene", controllerView: "pantomime", controllerLayout: "social_party",
   scoreScope: "game", controllerChrome: { bare: true, hideScore: true },
   hostChrome: { hud: false },
+  broadcast: { reliableState: true },
   lobbySetup: {
     title: "Pantomime einrichten",
     fields: [
